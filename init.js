@@ -1,13 +1,14 @@
 // @ts-check
 const util = require("util");
 const { name } = require("./spoon.json");
+const { createLog } = require("./lib/vendor/hs2-kit.js");
 
 const BUNDLE_ID = "com.fastmail.mac.Fastmail";
 // Electron builds its accessibility tree asynchronously once asked to.
 const TREE_DELAY = 1;
 const MAX_DEPTH = 25;
 
-const warn = console.warn.bind(console, `[${name}]`);
+const { warn } = createLog(name);
 
 /** @type {HSTimer | null} */
 let retry = null;
