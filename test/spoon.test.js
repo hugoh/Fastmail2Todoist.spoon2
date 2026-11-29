@@ -86,6 +86,49 @@ for (const url of [
   });
 }
 
+test("finds the page without walking a deep unrelated subtree first", (t) => {
+  const { ctl, spoon } = setup(t, { running: false });
+  let walks = 0;
+  const counted = (items) =>
+    new Proxy(items, {
+      get(target, key, receiver) {
+        if (key === Symbol.iterator) walks++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+  let chain = ctl.element({ role: "AXGroup" });
+  for (let i = 0; i < 20; i++) {
+    chain = ctl.element({ role: "AXGroup", children: counted([chain]) });
+  }
+  const webArea = ctl.element({
+    role: "AXWebArea",
+    attributes: { AXURL: ctl.url(MESSAGE_URL), AXTitle: "Hello" },
+  });
+  const page = ctl.element({ role: "AXGroup", children: [webArea] });
+  const root = ctl.element({ role: "AXWindow", children: [chain, page] });
+  ctl.addApp({ bundleID: BUNDLE_ID, focusedWindow: ctl.window(root) });
+  spoon.capture();
+  assert.equal(ctl.openedURLs.length, 1);
+  assert.ok(walks <= 3, `walked ${walks} levels of the unrelated subtree`);
+});
+
+test("falls back to AXDocument when AXURL cannot be read as a URL", (t) => {
+  const { ctl, spoon } = setup(t, { running: false });
+  const webArea = ctl.element({
+    role: "AXWebArea",
+    attributes: {
+      AXURL: ctl.url("not a message"),
+      AXDocument: MESSAGE_URL,
+      AXTitle: "Hello",
+    },
+  });
+  const root = ctl.element({ role: "AXWindow", children: [webArea] });
+  ctl.addApp({ bundleID: BUNDLE_ID, focusedWindow: ctl.window(root) });
+  spoon.capture();
+  assert.equal(ctl.openedURLs.length, 1);
+  assert.ok(ctl.openedURLs[0].includes("AZkD-uu_I7gB.StlHYPecoMJJ"));
+});
+
 test("alerts when Fastmail is not running", (t) => {
   const { ctl, spoon } = setup(t, { running: false });
   spoon.capture();
