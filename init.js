@@ -1,28 +1,27 @@
 // @ts-check
 const util = require("util");
 const { name } = require("./spoon.json");
+const { createLog } = require("./lib/vendor/hs2-kit.js");
 
 const BUNDLE_ID = "com.fastmail.mac.Fastmail";
 // Electron builds its accessibility tree asynchronously once asked to.
 const TREE_DELAY = 1;
 const MAX_DEPTH = 25;
 
-const warn = console.warn.bind(console, `[${name}]`);
+const { warn } = createLog(name);
 
 /** @type {HSTimer | null} */
 let retry = null;
 
-/**
- * @param {HSAXElement} element
- * @param {number} depth
- * @returns {HSAXElement | null}
- */
-function findWebArea(element, depth) {
-  if (element.role === "AXWebArea") return element;
-  if (depth >= MAX_DEPTH) return null;
-  for (const child of element.children()) {
-    const found = findWebArea(child, depth + 1);
+// Breadth first: the page is near the top of the tree, and each level costs a
+// round trip to Fastmail, so a deep branch beside it is not walked first.
+/** @param {HSAXElement} root @returns {HSAXElement | null} */
+function findWebArea(root) {
+  let level = [root];
+  for (let depth = 0; level.length > 0 && depth <= MAX_DEPTH; depth++) {
+    const found = level.find((element) => element.role === "AXWebArea");
     if (found) return found;
+    level = level.flatMap((element) => element.children());
   }
   return null;
 }
@@ -35,6 +34,20 @@ function findWebArea(element, depth) {
  */
 const urlText = (value) =>
   typeof value === "string" ? value : util.inspect(value);
+
+/**
+ * The page's URL: AXURL, or else the AXDocument string Chromium also sets, in
+ * case AXURL is not an NSURL that util.inspect() reads.
+ * @param {HSAXElement} webArea
+ */
+function pageURL(webArea) {
+  const url = urlText(webArea.attributeValue("AXURL"));
+  if (isMessageURL(url)) return url;
+  const document = webArea.attributeValue("AXDocument");
+  return typeof document === "string" && isMessageURL(document)
+    ? document
+    : url;
+}
 
 // A message URL ends in <thread id>.<message id>; a list or search view doesn't.
 /** @param {string} url */
@@ -75,7 +88,7 @@ function openQuickAdd(subject, url) {
 function captureFrom(app, mayRetry) {
   const window = app.focusedWindow ?? app.mainWindow;
   const root = window && hs.ax.windowElement(window);
-  const webArea = root && findWebArea(root, 0);
+  const webArea = root && findWebArea(root);
   if (!webArea && mayRetry) {
     hs.ax
       .applicationElement(app)
@@ -83,7 +96,7 @@ function captureFrom(app, mayRetry) {
     retry = hs.timer.doAfter(TREE_DELAY, () => captureFrom(app, false));
     return;
   }
-  const url = webArea ? urlText(webArea.attributeValue("AXURL")) : "";
+  const url = webArea ? pageURL(webArea) : "";
   if (!webArea || !isMessageURL(url)) {
     if (webArea) warn("The page open in Fastmail is not a message");
     hs.ui.alert("No Fastmail message open").show();
