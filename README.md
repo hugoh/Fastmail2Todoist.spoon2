@@ -1,5 +1,8 @@
 # Fastmail2Todoist
 
+> **This Spoon has moved to [Capture2Todoist.spoon2](https://github.com/hugoh/Capture2Todoist.spoon2), which also
+> captures web pages from your browser. This repository is archived.**
+
 A [Hammerspoon 2](https://github.com/Hammerspoon/Hammerspoon2) Spoon that turns the message open in the
 Fastmail app into a Todoist task, with a link back to the message. The link does not depend on the message's
 folder, so it keeps working after you move it (except to Spam or Trash). The Hammerspoon 1 version is
